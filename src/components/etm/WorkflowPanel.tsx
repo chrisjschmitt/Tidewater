@@ -10,6 +10,8 @@ import {
   computeSavings,
   findUntidy,
   reconcile,
+  reimbursementTiming,
+  withReimbursementTiming,
   type Reconciliation,
   type Savings,
 } from '../../lib/etm/workflow'
@@ -69,14 +71,18 @@ export default function WorkflowPanel({
   )
   const savings = useMemo(
     () =>
-      computeSavings(
+      withReimbursementTiming(
+        computeSavings(
+          data.accounts,
+          data.balances,
+          asOf,
+          (id) => pending.get(id),
+          (id) => cardOwed.get(id),
+        ),
+        reimbursementTiming(data.transactions, data.accounts, month, data.config.reimbursedOn, data.config.reimbursableTag),
         data.accounts,
-        data.balances,
-        asOf,
-        (id) => pending.get(id),
-        (id) => cardOwed.get(id),
       ),
-    [data.accounts, data.balances, asOf, pending, cardOwed],
+    [data.accounts, data.balances, asOf, pending, cardOwed, data.transactions, month, data.config.reimbursedOn, data.config.reimbursableTag],
   )
   // Rows skipped on Tidy (fine as they are) stay off its lists.
   const skippedIds = useMemo(() => new Set(data.config.tidySkipped ?? []), [data.config.tidySkipped])
@@ -269,7 +275,7 @@ export default function WorkflowPanel({
           {
             key: 'transfer',
             title: 'Travel transfer',
-            hint: 'Expense account balance − float − what is owed on the Visa (current balance + pending) = what can go to travel savings.',
+            hint: 'Expense account balance − float − what is owed on the Visa (current balance + pending), with a reimbursement made after month end counted in the month its charges belong to = what can go to travel savings.',
             state: steps.transfer,
             ...(transfer ? { detail: amountIn(transfer.amount, 'CAD') } : {}),
             body: (
@@ -690,7 +696,17 @@ function SavingsStep({ savings, accounts }: { savings: Savings; accounts: Accoun
           >
             <span className="text-ink-500">
               {describe(part.kind)} · {part.nickname}
-              {part.source === 'easyweb' ? (
+              {part.kind === 'reimbursed-late' ? (
+                <span className="text-ink-400">
+                  {' '}
+                  on {part.reimbursedOn}, after month end: it pays back this month’s charges, so it counts here
+                </span>
+              ) : part.kind === 'reimbursed-earlier' ? (
+                <span className="text-ink-400">
+                  {' '}
+                  on {part.reimbursedOn}: it is in this balance but was already counted in {part.forMonth ? monthName(part.forMonth) : 'last month'}
+                </span>
+              ) : part.source === 'easyweb' ? (
                 <span className="text-ink-400">
                   {' '}
                   from EasyWeb’s balance on {part.asOf}, less charges posted after the month (counts payments not yet in the export)
@@ -731,7 +747,11 @@ const describe = (kind: Savings['parts'][number]['kind']) =>
       ? 'Float left behind'
       : kind === 'card'
         ? 'Owed on the card'
-        : 'Charged, not yet posted'
+        : kind === 'reimbursed-late'
+          ? 'Reimbursed after month end'
+          : kind === 'reimbursed-earlier'
+            ? 'Last month’s reimbursement'
+            : 'Charged, not yet posted'
 
 function Reconcile({
   reconciliation,

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.14.24 — 2026-11-30
+
+### Month end
+- **A reimbursement counts in the month of the charges it pays back.** When a month's *Reimbursed on* date (Mark reimbursed) falls after the month's last day — a weekend, a slow transfer — the money isn't in the month-end balance yet. The travel transfer now adds it, as *Reimbursed after month end*, and the next month's takes it off again, as *Last month's reimbursement*, since by then it is in that month's balance. Each month's transfer is then its own savings.
+
 ## 0.14.23 — 2026-11-13
 
 ### Forecast

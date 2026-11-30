@@ -80,6 +80,8 @@ import {
 } from '../src/lib/etm/statementFolder.ts'
 import {
   computeSavings,
+  reimbursementTiming,
+  withReimbursementTiming,
   dayBefore,
   findUntidy,
   latestSnapshot,
@@ -744,6 +746,40 @@ check('a running subtotal accumulates', totals.length === 2 && round(totals[1]!.
 // ---------------------------------------------------------------------------
 // The monthly workflow
 // ---------------------------------------------------------------------------
+
+console.log('\n=== Reimbursements made after month end ===')
+{
+  const acct = (id: string, kind: Account['kind'], extra: Partial<Account> = {}) =>
+    ({ id, nickname: id, kind, currency: 'CAD', monarchName: id, funding: false, mainCard: false, savingsDestination: false, excludedFromBudget: false, ...extra }) as Account
+  const accts = [acct('Expense', 'chequing', { funding: true, float: 1000 }), acct('Aeroplan', 'credit', { mainCard: true }), acct('Own card', 'credit', { excludedFromBudget: true })]
+  const row = (id: string, accountId: string, date: string, amount: number) =>
+    ({ id, accountId, date, amount, tags: ['Reimbursable: Chris Personal'], merchant: id, originalStatement: id, notes: '', currency: 'CAD', monarchAccount: '', category: 'x', groupId: 'personal', internal: false, owner: '', reviewed: false, source: 'td', importBatchId: 'b' }) as Transaction
+  // October: three advances paid back on Nov 2 (a weekend pushed it past month end).
+  const rows = [
+    row('a', 'Aeroplan', '2026-10-05', -400),
+    row('b', 'Expense', '2026-10-20', -184.48),
+    row('own', 'Own card', '2026-10-21', -50),
+    row('nov', 'Aeroplan', '2026-11-10', -30),
+  ]
+  const days = { '2026-10': '2026-11-02' }
+  const oct = reimbursementTiming(rows, accts, '2026-10', days, 'Reimbursable')
+  check('October: its reimbursement made on Nov 2 is added to October', oct.late?.amount === 584.48 && oct.late.on === '2026-11-02' && !oct.earlier, JSON.stringify(oct))
+  const nov = reimbursementTiming(rows, accts, '2026-11', days, 'Reimbursable')
+  check('November: the same money, already counted, is taken off', nov.earlier?.amount === 584.48 && nov.earlier.month === '2026-10' && !nov.late, JSON.stringify(nov))
+  const inMonth = reimbursementTiming(rows, accts, '2026-10', { '2026-10': '2026-10-29' }, 'Reimbursable')
+  check('a reimbursement made before month end changes nothing (it is in the balance)', !inMonth.late && !reimbursementTiming(rows, accts, '2026-11', { '2026-10': '2026-10-29' }, 'Reimbursable').earlier)
+  check('no day recorded changes nothing', !reimbursementTiming(rows, accts, '2026-10', undefined, 'Reimbursable').late)
+  const dec = reimbursementTiming(rows, accts, '2026-12', days, 'Reimbursable')
+  check('two months on, nothing is taken off again', !dec.earlier)
+
+  const base = computeSavings(accts, [balance('Expense', '2026-10-31', 5000), balance('Aeroplan', '2026-10-31', 2000)], '2026-10-31')
+  const withLate = withReimbursementTiming(base, oct, accts)
+  check('the transfer grows by the late reimbursement', round(withLate.total.CAD) === round(base.total.CAD + 584.48), `${base.total.CAD} → ${withLate.total.CAD}`)
+  check('as a named line on the funding account', withLate.parts.some((p) => p.kind === 'reimbursed-late' && p.accountId === 'Expense' && p.effect === 584.48))
+  check('the figure without it is left untouched', round(base.total.CAD) === 2000)
+  const withEarlier = withReimbursementTiming(base, nov, accts)
+  check('and next month shrinks by it', round(withEarlier.total.CAD) === round(base.total.CAD - 584.48) && withEarlier.parts.some((p) => p.kind === 'reimbursed-earlier' && p.forMonth === '2026-10'))
+}
 
 console.log('\n=== Monthly savings ===')
 

@@ -2,6 +2,7 @@ import { addTo, bucketLabel, bucketOf, isReimbursable, zeroMoney } from './aggre
 import { isParentOnlyReimbursable } from './tags'
 import { bucketName, owedBy, type EtmConfig } from './config'
 import { includes, monthPeriod } from './period'
+import { settleUp, type SettleUp } from './settleUp'
 import type {
   Account,
   BalanceSnapshot,
@@ -27,13 +28,16 @@ export interface SavingsPart {
   currency: Currency
   /** Signed as it contributes: cash positive, float and card debt negative. */
   effect: number
-  kind: 'balance' | 'float' | 'card' | 'pending'
+  kind: 'balance' | 'float' | 'card' | 'pending' | 'reimbursed-late' | 'reimbursed-earlier'
   /** True when the figure is guessing, because no balance was ever given. */
   missing: boolean
   /** The date of the snapshot used, so a stale one is visible. */
   asOf?: string
   /** Card owed taken from EasyWeb's current balance rather than the recorded one. */
   source?: 'easyweb'
+  /** For a reimbursement line: the day it was made, and the month it belongs to. */
+  reimbursedOn?: string
+  forMonth?: string
 }
 
 export interface Savings {
@@ -106,6 +110,84 @@ export function computeSavings(
   }
 
   return { total, parts, missing }
+}
+
+// --- reimbursements made after month end ----------------------------------
+
+const lastDayOf = (month: string): string => {
+  const [y, m] = month.split('-').map(Number)
+  return new Date(Date.UTC(y!, m!, 0)).toISOString().slice(0, 10)
+}
+
+const monthBefore = (month: string): string => {
+  const [y, m] = month.split('-').map(Number)
+  return m === 1 ? `${y! - 1}-12` : `${y}-${String(m! - 1).padStart(2, '0')}`
+}
+
+export interface ReimbursementTiming {
+  /** This month's reimbursement, made after month end: it belongs here, so it is added. */
+  late?: { amount: number; on: string }
+  /** Last month's reimbursement, made this month: already counted last month, so it is taken off. */
+  earlier?: { amount: number; on: string; month: string }
+}
+
+/** What a month's reimbursement paid back to the family's accounts (Settle up's "covered"). */
+function coveredTotal(settle: SettleUp): number {
+  return Math.round(settle.coveredByAccount.reduce((sum, line) => sum + line.amount, 0) * 100) / 100
+}
+
+/**
+ * A reimbursement belongs to the month of the charges it pays back, not the
+ * day the money lands. When a month's "Reimbursed on" falls after its last day
+ * (a weekend, a slow transfer), that money isn't in the month-end balance yet:
+ * it is added to that month's transfer, and taken off the next month's, whose
+ * balance it lands in.
+ */
+export function reimbursementTiming(
+  transactions: Transaction[],
+  accounts: Account[],
+  month: string,
+  reimbursedOn: Record<string, string> | undefined,
+  reimbursableTag: string,
+): ReimbursementTiming {
+  const out: ReimbursementTiming = {}
+  const end = lastDayOf(month)
+  const day = reimbursedOn?.[month]
+  if (day && day > end) {
+    const amount = coveredTotal(settleUp(transactions, accounts, month, reimbursedOn, reimbursableTag))
+    if (amount !== 0) out.late = { amount, on: day }
+  }
+  const previous = monthBefore(month)
+  const previousDay = reimbursedOn?.[previous]
+  if (previousDay && previousDay > lastDayOf(previous) && previousDay <= end) {
+    const amount = coveredTotal(settleUp(transactions, accounts, previous, reimbursedOn, reimbursableTag))
+    if (amount !== 0) out.earlier = { amount, on: previousDay, month: previous }
+  }
+  return out
+}
+
+/** The savings with the reimbursement lines added to the funding account's part of them. */
+export function withReimbursementTiming(savings: Savings, timing: ReimbursementTiming, accounts: Account[]): Savings {
+  const funding = accounts.find((a) => a.funding && a.currency === 'CAD')
+  if (!funding || (!timing.late && !timing.earlier)) return savings
+  const total = { ...savings.total }
+  const parts = [...savings.parts]
+  const base = { accountId: funding.id, nickname: funding.nickname, currency: 'CAD' as const, missing: false }
+  if (timing.late) {
+    parts.push({ ...base, kind: 'reimbursed-late', effect: timing.late.amount, reimbursedOn: timing.late.on })
+    addTo(total, 'CAD', timing.late.amount)
+  }
+  if (timing.earlier) {
+    parts.push({
+      ...base,
+      kind: 'reimbursed-earlier',
+      effect: -timing.earlier.amount,
+      reimbursedOn: timing.earlier.on,
+      forMonth: timing.earlier.month,
+    })
+    addTo(total, 'CAD', -timing.earlier.amount)
+  }
+  return { ...savings, total, parts }
 }
 
 /** The most recent balance for an account on or before a date. */
