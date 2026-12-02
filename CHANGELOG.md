@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.14.27 — 2026-12-02
+
+### Month end
+- **Adjustments to the travel transfer.** For money in a month-end balance that isn't that month's — e.g. a reimbursement sent too high on the last day and returned after month end — *Add an adjustment* in the Travel transfer step takes it off (or adds it), with a note saying why. The next month's transfer reverses it automatically, so each month's recorded transfer is its own savings.
+
 ## 0.14.26 — 2026-12-02
 
 ### Month end

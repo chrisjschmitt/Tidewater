@@ -1,6 +1,6 @@
 import { addTo, bucketLabel, bucketOf, isReimbursable, zeroMoney } from './aggregate'
 import { isParentOnlyReimbursable } from './tags'
-import { bucketName, owedBy, type EtmConfig } from './config'
+import { bucketName, owedBy, type EtmConfig, type TransferAdjustment } from './config'
 import { includes, monthPeriod } from './period'
 import { settleUp, type SettleUp } from './settleUp'
 import type {
@@ -28,7 +28,7 @@ export interface SavingsPart {
   currency: Currency
   /** Signed as it contributes: cash positive, float and card debt negative. */
   effect: number
-  kind: 'balance' | 'float' | 'card' | 'pending' | 'reimbursed-late' | 'reimbursed-earlier'
+  kind: 'balance' | 'float' | 'card' | 'pending' | 'reimbursed-late' | 'reimbursed-earlier' | 'adjustment' | 'adjustment-carried'
   /** True when the figure is guessing, because no balance was ever given. */
   missing: boolean
   /** The date of the snapshot used, so a stale one is visible. */
@@ -38,6 +38,8 @@ export interface SavingsPart {
   /** For a reimbursement line: the day it was made, and the month it belongs to. */
   reimbursedOn?: string
   forMonth?: string
+  /** For an adjustment: what it is for, in Chris's words. */
+  note?: string
 }
 
 export interface Savings {
@@ -187,6 +189,36 @@ export function withReimbursementTiming(savings: Savings, timing: ReimbursementT
     })
     addTo(total, 'CAD', -timing.earlier.amount)
   }
+  return { ...savings, total, parts }
+}
+
+/**
+ * Chris's corrections to the transfer: this month's own, and last month's
+ * reversed, since money that wasn't last month's leaves (or arrives) in this one.
+ */
+export function withTransferAdjustments(
+  savings: Savings,
+  adjustments: Record<string, TransferAdjustment[]> | undefined,
+  month: string,
+  accounts: Account[],
+): Savings {
+  const funding = accounts.find((a) => a.funding && a.currency === 'CAD')
+  const own = adjustments?.[month] ?? []
+  const previous = monthBefore(month)
+  const carried = adjustments?.[previous] ?? []
+  if (!funding || (own.length === 0 && carried.length === 0)) return savings
+  const total = { ...savings.total }
+  const parts = [...savings.parts]
+  const base = { accountId: funding.id, nickname: funding.nickname, currency: 'CAD' as const, missing: false }
+  for (const a of own) {
+    parts.push({ ...base, kind: 'adjustment', effect: a.amount, note: a.note })
+    addTo(total, 'CAD', a.amount)
+  }
+  for (const a of carried) {
+    parts.push({ ...base, kind: 'adjustment-carried', effect: -a.amount, note: a.note, forMonth: previous })
+    addTo(total, 'CAD', -a.amount)
+  }
+  total.CAD = Math.round(total.CAD * 100) / 100
   return { ...savings, total, parts }
 }
 

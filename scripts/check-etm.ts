@@ -82,6 +82,7 @@ import {
   computeSavings,
   reimbursementTiming,
   withReimbursementTiming,
+  withTransferAdjustments,
   dayBefore,
   findUntidy,
   latestSnapshot,
@@ -780,6 +781,13 @@ console.log('\n=== Reimbursements made after month end ===')
   check('the figure without it is left untouched', round(base.total.CAD) === 2000)
   const withEarlier = withReimbursementTiming(base, nov, accts)
   check('and next month shrinks by it', round(withEarlier.total.CAD) === round(base.total.CAD - 584.48) && withEarlier.parts.some((p) => p.kind === 'reimbursed-earlier' && p.forMonth === '2026-10'))
+  // A reimbursement sent $231.31 too high on Nov 30 and returned on Dec 2.
+  const adjustments = { '2026-11': [{ id: 'x', amount: -231.31, note: 'Annual fees over-reimbursed' }] }
+  const novAdj = withTransferAdjustments(base, adjustments, '2026-11', accts)
+  check('an adjustment changes its month by its amount', round(novAdj.total.CAD) === round(base.total.CAD - 231.31) && novAdj.parts.some((p) => p.kind === 'adjustment' && p.note === 'Annual fees over-reimbursed'))
+  const decAdj = withTransferAdjustments(base, adjustments, '2026-12', accts)
+  check('…and the next month gets it back', round(decAdj.total.CAD) === round(base.total.CAD + 231.31) && decAdj.parts.some((p) => p.kind === 'adjustment-carried' && p.forMonth === '2026-11'))
+  check('…and no month after that', withTransferAdjustments(base, adjustments, '2027-01', accts) === base)
 }
 
 console.log('\n=== Monthly savings ===')

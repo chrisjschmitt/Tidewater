@@ -87,6 +87,12 @@ export interface EtmConfig {
   tidySkipped?: string[]
   /** Month → the travel transfer worked out and recorded at month end. */
   transfers?: Record<string, { amount: number; recordedAt: string }>
+  /**
+   * Corrections to a month's travel transfer, by month: money in the month-end
+   * balance that isn't that month's (a reimbursement sent wrong and returned
+   * after month end). The next month gets the opposite automatically.
+   */
+  transferAdjustments?: Record<string, TransferAdjustment[]>
 }
 
 export interface TdCutover {
@@ -126,11 +132,33 @@ export const withDefaults = (stored: Partial<EtmConfig> | undefined): EtmConfig 
   pending: stored?.pending && typeof stored.pending === 'object' && Array.isArray(stored.pending.accounts) ? stored.pending : undefined,
   reimburseChecked: stored?.reimburseChecked && typeof stored.reimburseChecked === 'object' ? stored.reimburseChecked : undefined,
   transfers: stored?.transfers && typeof stored.transfers === 'object' ? stored.transfers : undefined,
+  transferAdjustments: asAdjustments(stored?.transferAdjustments),
   tidySkipped: Array.isArray(stored?.tidySkipped) ? stored.tidySkipped : undefined,
   pendingEdits: Array.isArray(stored?.pendingEdits) ? stored.pendingEdits.filter((e) => e && typeof e.key === 'string') : undefined,
 })
 
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/
+
+export interface TransferAdjustment {
+  id: string
+  /** Signed as it changes this month's transfer: negative takes money off. */
+  amount: number
+  note: string
+}
+
+function asAdjustments(value: unknown): Record<string, TransferAdjustment[]> | undefined {
+  if (!value || typeof value !== 'object') return undefined
+  const out: Record<string, TransferAdjustment[]> = {}
+  for (const [month, list] of Object.entries(value as Record<string, unknown>)) {
+    if (!/^\d{4}-\d{2}$/.test(month) || !Array.isArray(list)) continue
+    const kept = list.filter(
+      (a): a is TransferAdjustment =>
+        Boolean(a) && typeof a.id === 'string' && typeof a.amount === 'number' && Number.isFinite(a.amount) && typeof a.note === 'string',
+    )
+    if (kept.length > 0) out[month] = kept
+  }
+  return Object.keys(out).length > 0 ? out : undefined
+}
 
 function asCutover(value: unknown): TdCutover | undefined {
   if (!value || typeof value !== 'object') return undefined

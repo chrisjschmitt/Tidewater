@@ -12,11 +12,12 @@ import {
   reconcile,
   reimbursementTiming,
   withReimbursementTiming,
+  withTransferAdjustments,
   type Reconciliation,
   type Savings,
 } from '../../lib/etm/workflow'
 import { cardOwedAtMonthEnd, monthEndSteps, pendingAtMonthEnd, reimbursementsByAccount } from '../../lib/etm/monthEnd'
-import { bucketName, owedBy } from '../../lib/etm/config'
+import { bucketName, owedBy, type TransferAdjustment } from '../../lib/etm/config'
 import type { StepState } from '../../lib/etm/routine'
 import { StepList } from './WeeklyCheckIn'
 import ReimbursementsByAccount from './ReimbursementsByAccount'
@@ -71,18 +72,23 @@ export default function WorkflowPanel({
   )
   const savings = useMemo(
     () =>
-      withReimbursementTiming(
-        computeSavings(
+      withTransferAdjustments(
+        withReimbursementTiming(
+          computeSavings(
+            data.accounts,
+            data.balances,
+            asOf,
+            (id) => pending.get(id),
+            (id) => cardOwed.get(id),
+          ),
+          reimbursementTiming(data.transactions, data.accounts, month, data.config.reimbursedOn, data.config.reimbursableTag),
           data.accounts,
-          data.balances,
-          asOf,
-          (id) => pending.get(id),
-          (id) => cardOwed.get(id),
         ),
-        reimbursementTiming(data.transactions, data.accounts, month, data.config.reimbursedOn, data.config.reimbursableTag),
+        data.config.transferAdjustments,
+        month,
         data.accounts,
       ),
-    [data.accounts, data.balances, asOf, pending, cardOwed, data.transactions, month, data.config.reimbursedOn, data.config.reimbursableTag],
+    [data.accounts, data.balances, asOf, pending, cardOwed, data.transactions, month, data.config.reimbursedOn, data.config.reimbursableTag, data.config.transferAdjustments],
   )
   // Rows skipped on Tidy (fine as they are) stay off its lists.
   const skippedIds = useMemo(() => new Set(data.config.tidySkipped ?? []), [data.config.tidySkipped])
@@ -281,6 +287,16 @@ export default function WorkflowPanel({
             body: (
               <div className="space-y-4">
                 <SavingsStep savings={savings} accounts={data.accounts} />
+                <Adjustments
+                  month={month}
+                  list={data.config.transferAdjustments?.[month] ?? []}
+                  onChange={(list) => {
+                    const next = { ...(data.config.transferAdjustments ?? {}) }
+                    if (list.length > 0) next[month] = list
+                    else delete next[month]
+                    void data.saveSettings({ ...data.config, transferAdjustments: Object.keys(next).length > 0 ? next : undefined })
+                  }}
+                />
                 {travelTarget && travelTarget.monthly > 0 && cadSavings !== 0 && (
                   <p className="text-sm text-ink-600">
                     {travelTarget.name} asks for {amountIn(travelTarget.monthly, 'CAD')} a month —{' '}
@@ -656,6 +672,96 @@ function Tidy({
   )
 }
 
+/**
+ * Corrections to this month's transfer, for money in the month-end balance that
+ * isn't this month's. Each is reversed on next month's transfer automatically.
+ */
+function Adjustments({
+  month,
+  list,
+  onChange,
+}: {
+  month: string
+  list: TransferAdjustment[]
+  onChange: (list: TransferAdjustment[]) => void
+}) {
+  const [adding, setAdding] = useState(false)
+  const [sign, setSign] = useState<'off' | 'on'>('off')
+  const [amount, setAmount] = useState('')
+  const [note, setNote] = useState('')
+  const value = Number(amount.replace(/[^0-9.]/g, ''))
+  const valid = Number.isFinite(value) && value > 0
+
+  const add = () => {
+    if (!valid) return
+    const signed = Math.round((sign === 'off' ? -value : value) * 100) / 100
+    onChange([...list, { id: `adj-${Date.now().toString(36)}`, amount: signed, note: note.trim() }])
+    setAdding(false)
+    setAmount('')
+    setNote('')
+  }
+
+  return (
+    <div className="space-y-2 text-sm">
+      {list.length > 0 && (
+        <ul className="space-y-1">
+          {list.map((a) => (
+            <li key={a.id} className="flex flex-wrap items-baseline justify-between gap-2 text-xs">
+              <span className="text-ink-600">
+                {a.amount < 0 ? 'Takes off' : 'Adds'} {amountIn(Math.abs(a.amount), 'CAD')} — {a.note || 'no note'}
+              </span>
+              <button type="button" className="btn-quiet text-xs" onClick={() => onChange(list.filter((x) => x.id !== a.id))}>
+                Remove
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {adding ? (
+        <div className="space-y-2 rounded-2xl bg-white/70 px-4 py-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <select className="field py-1 text-sm" value={sign} onChange={(e) => setSign(e.target.value as 'off' | 'on')}>
+              <option value="off">Take off</option>
+              <option value="on">Add</option>
+            </select>
+            <input
+              className="field w-32 py-1 text-sm"
+              inputMode="decimal"
+              placeholder="0.00"
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+              aria-label="Amount"
+            />
+            <input
+              className="field min-w-0 flex-1 py-1 text-sm"
+              placeholder="What it's for"
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              aria-label="What it's for"
+            />
+          </div>
+          <div className="flex gap-2">
+            <button type="button" className="btn-primary text-xs disabled:opacity-50" disabled={!valid} onClick={add}>
+              Add adjustment
+            </button>
+            <button type="button" className="btn-quiet text-xs" onClick={() => setAdding(false)}>
+              Cancel
+            </button>
+          </div>
+          <p className="text-[11px] text-ink-400">
+            For money in the {monthName(month)} month-end balance that isn’t {monthName(month)}’s — e.g. a reimbursement
+            sent wrong and returned after month end. Next month’s transfer reverses it automatically.
+          </p>
+        </div>
+      ) : (
+        <button type="button" className="btn-quiet text-xs" onClick={() => setAdding(true)}>
+          Add an adjustment
+        </button>
+      )}
+    </div>
+  )
+}
+
 function SavingsStep({ savings, accounts }: { savings: Savings; accounts: Account[] }) {
   const destination = accounts.find((a) => a.savingsDestination)
   const parts = presentIn(savings.total)
@@ -696,7 +802,14 @@ function SavingsStep({ savings, accounts }: { savings: Savings; accounts: Accoun
           >
             <span className="text-ink-500">
               {describe(part.kind)} · {part.nickname}
-              {part.kind === 'reimbursed-late' ? (
+              {part.kind === 'adjustment' ? (
+                <span className="text-ink-400"> — {part.note || 'no note'} (reversed next month)</span>
+              ) : part.kind === 'adjustment-carried' ? (
+                <span className="text-ink-400">
+                  {' '}
+                  — {part.note || 'no note'}: {part.forMonth ? monthName(part.forMonth) : 'last month'}’s adjustment, reversed
+                </span>
+              ) : part.kind === 'reimbursed-late' ? (
                 <span className="text-ink-400">
                   {' '}
                   on {part.reimbursedOn}, after month end: it pays back this month’s charges, so it counts here
@@ -747,7 +860,11 @@ const describe = (kind: Savings['parts'][number]['kind']) =>
       ? 'Float left behind'
       : kind === 'card'
         ? 'Owed on the card'
-        : kind === 'reimbursed-late'
+        : kind === 'adjustment'
+          ? 'Adjustment'
+          : kind === 'adjustment-carried'
+            ? 'Last month’s adjustment'
+            : kind === 'reimbursed-late'
           ? 'Reimbursed after month end'
           : kind === 'reimbursed-earlier'
             ? 'Last month’s reimbursement'
