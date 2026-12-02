@@ -17,6 +17,7 @@ import {
   compareToBudget,
   dashboardActuals,
   filterTransactions,
+  NO_TAG,
   isEmpty,
   isReimbursable,
   noFilters,
@@ -720,6 +721,9 @@ check('by account', usdOnly.length === 2 && usdOnly.every((t) => t.currency === 
 
 const tagged = filterTransactions(all, year.period, { ...base, tags: ['Reimbursable'] })
 check('by tag', tagged.length === 8, `${tagged.length}`)
+const untagged = filterTransactions(all, year.period, { ...base, tags: [NO_TAG] })
+const everyRow = filterTransactions(all, year.period, base)
+check('by no tag: only rows with no tag at all', untagged.length > 0 && untagged.every((t) => t.tags.length === 0) && untagged.length === everyRow.filter((t) => t.tags.length === 0).length, `${untagged.length}`)
 
 const owned = filterTransactions(all, year.period, { ...base, owners: ['Sam'] })
 check('by owner', owned.length === 4, `${owned.length}`)

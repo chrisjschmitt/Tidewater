@@ -5,6 +5,7 @@ import {
   filterTransactions,
   negate,
   noFilters,
+  NO_TAG,
   presentIn,
   sumOf,
   type Money,
@@ -174,11 +175,12 @@ export default function TransactionsPanel({
           <Totals label="Money in" money={totals.inbound} />
           <Totals label="Money out" money={totals.outbound} />
           <Totals label="Net" money={totals.net} signed />
-          <Totals label="Spend (CAD)" money={{ CAD: budgetRunning.total, USD: 0 }} />
+          <Totals label="Budget spend (CAD)" money={{ CAD: budgetRunning.total, USD: 0 }} />
         </div>
         <p className="mt-2 text-xs text-ink-400">
-          Spend counts what the Budget tab counts: no transfers or card payments, nothing held as
-          reimbursable, no income, no accounts kept out of the budget. Its running figure is the last column below.
+          Money out adds up every row shown, reimbursable ones included. Budget spend counts only what the Budget tab
+          counts: no transfers or card payments, nothing held as reimbursable, no income, no accounts kept out of the
+          budget. Its running figure is the last column below.
         </p>
       </section>
 
@@ -216,7 +218,7 @@ export default function TransactionsPanel({
             label="Tag"
             value={filters.tags[0] ?? ''}
             onChange={(v) => set('tags', v ? [v] : [])}
-            options={choices.tags.map((t) => [t, t])}
+            options={[[NO_TAG, 'No tag'], ...choices.tags.map((t): [string, string] => [t, t])]}
           />
           <Picker
             label="Whose"

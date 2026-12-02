@@ -415,6 +415,9 @@ export const noFilters = (): TransactionFilters => ({
   includeInternal: false,
 })
 
+/** A Tag filter value matching rows with no tag at all. */
+export const NO_TAG = '\u0000no-tag'
+
 export function filterTransactions(
   transactions: Transaction[],
   period: Period,
@@ -430,7 +433,7 @@ export function filterTransactions(
     if (filters.groupIds.length > 0 && !filters.groupIds.includes(t.groupId)) return false
     if (categories.size > 0 && !categories.has(normalize(t.category))) return false
     if (filters.owners.length > 0 && !filters.owners.includes(t.owner)) return false
-    if (filters.tags.length > 0 && !filters.tags.some((tag) => t.tags.includes(tag))) return false
+    if (filters.tags.length > 0 && !filters.tags.some((tag) => (tag === NO_TAG ? t.tags.length === 0 : t.tags.includes(tag)))) return false
 
     const size = Math.abs(t.amount)
     if (filters.minAmount !== null && size < filters.minAmount) return false

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.14.28 — 2026-12-02
+
+### Transactions
+- **Tag filter: "No tag"**, for rows with no tag at all.
+- **"Spend" is now "Budget spend"**, to say it counts only what the Budget tab counts (no reimbursables, transfers or card payments). **Money out** adds up every row shown, reimbursable ones included — e.g. all of a card's charges for the month.
+
 ## 0.14.27 — 2026-12-02
 
 ### Month end
