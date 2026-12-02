@@ -47,7 +47,7 @@ export default function SettleUpCard({
     <section className="card p-6">
       <h2 className="text-base font-semibold tracking-tight text-ink-900">Settle up · {monthName(month)}</h2>
       <p className="mt-0.5 max-w-prose text-sm text-ink-500">
-        What is owed back, to which account, and what is on your own accounts. Reimbursements are made a few days before
+        What is owed back for advances from the funding account and the main card, and what was paid from other accounts. Reimbursements are made a few days before
         month end; record the day and anything charged after it shows here as still to reimburse — carried into next
         month if it isn’t settled by then.
       </p>
@@ -119,7 +119,7 @@ export default function SettleUpCard({
         </div>
 
         <div className="rounded-2xl bg-white/70 px-4 py-3">
-          <p className="text-[11px] uppercase tracking-wider text-ink-400">On your own accounts — not owed</p>
+          <p className="text-[11px] uppercase tracking-wider text-ink-400">Paid from other accounts — not owed</p>
           {result.ownByAccount.length === 0 ? (
             <p className="mt-1 text-sm text-ink-500">Nothing this month.</p>
           ) : (
@@ -138,8 +138,8 @@ export default function SettleUpCard({
             </ul>
           )}
           <p className="mt-2 text-[11px] text-ink-400">
-            Charges on an account kept out of the family budget are settled on that account. If something here was
-            paid from your own money and nobody owes it, it needn’t carry a reimbursable tag at all.
+            Only money that left the funding account, or a main card it pays in full, is reimbursed. An advance paid
+            straight from any other account (Capital, an own card) is already paid and owed to nobody.
           </p>
         </div>
       </div>

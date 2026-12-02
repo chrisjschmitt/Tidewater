@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.14.26 — 2026-12-02
+
+### Month end
+- **Only advances paid from the funding account (Seniors chequing) or a main card (the Aeroplan Visa) are reimbursed.** An advance paid straight from any other account — e.g. moving costs out of Capital — is already paid and owed to nobody: Reimbursements lists it under that account as "not reimbursed", and Settle up, the CSV and the travel transfer's late-reimbursement line leave it out. A card is reimbursed only if it is marked as a main card in Accounts.
+
 ## 0.14.25 — 2026-12-02
 
 ### Month end

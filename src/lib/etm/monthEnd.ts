@@ -1,4 +1,4 @@
-import { bucketLabel, bucketOf, isReimbursable } from './tags'
+import { bucketLabel, bucketOf, isRepaidToFunding, isReimbursable } from './tags'
 import type { StepState } from './routine'
 import type { Account, Currency, Transaction } from './types'
 
@@ -9,11 +9,10 @@ import type { Account, Currency, Transaction } from './types'
  * checked ("no one wants to reimburse anything they're not responsible for")
  * before it is settled.
  *
- * Money for an advance on any family account goes back to the funding account
- * (Seniors chequing), which pays the cards: a Visa advance is repaid there so
- * the Visa bill can be paid in full. An advance on an own account (kept out of
- * the budget) is settled on that account. A family account in another
- * currency keeps its own money.
+ * Only an advance paid from the funding account (Seniors chequing) or a main
+ * card (the Aeroplan Visa, which it pays in full) is reimbursed, and it goes
+ * back to the funding account. An advance paid from any other account
+ * (Capital, an own card) is listed under that account and owed to nobody.
  */
 
 export interface BucketGroup {
@@ -31,7 +30,7 @@ export interface BucketGroup {
 export interface AccountGroup {
   /** The account the money goes back to. */
   account: Account
-  /** Kept out of the family budget: settled on its own statement, not owed back. */
+  /** Not the funding account: what was paid from here is not reimbursed. */
   own: boolean
   currency: Currency
   total: number
@@ -40,9 +39,9 @@ export interface AccountGroup {
 
 export interface MonthReimbursements {
   accounts: AccountGroup[]
-  /** CAD advanced from family accounts — the amount owed back. */
+  /** CAD advanced from the funding account or a main card — the amount owed back. */
   owed: number
-  /** CAD charged to own accounts. */
+  /** CAD paid from other accounts, not reimbursed. */
   own: number
   count: number
 }
@@ -67,7 +66,7 @@ export function reimbursementsByAccount(
   const order = new Map(accounts.map((a, i) => [a.id, a.funding ? -1 : i]))
   const byId = new Map(accounts.map((a) => [a.id, a]))
   const receiverOf = (payer: Account): Account => {
-    if (payer.excludedFromBudget) return payer
+    if (!isRepaidToFunding(payer)) return payer
     return accounts.find((a) => a.funding && a.currency === payer.currency) ?? payer
   }
   const byAccount = new Map<string, Transaction[]>()
@@ -103,7 +102,7 @@ export function reimbursementsByAccount(
       }))
       .sort((a, z) => a.name.localeCompare(z.name))
     const total = cents(groups.reduce((s, g) => s + g.total, 0))
-    const isOwn = Boolean(account.excludedFromBudget)
+    const isOwn = !isRepaidToFunding(account)
     if (account.currency === 'CAD') {
       if (isOwn) own = cents(own + total)
       else owed = cents(owed + total)

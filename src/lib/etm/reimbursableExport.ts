@@ -1,5 +1,5 @@
 import { includes, type Period } from './period'
-import { bucketLabel, bucketOf, isReimbursable } from './tags'
+import { bucketLabel, bucketOf, isRepaidToFunding, isReimbursable } from './tags'
 import type { Account, Transaction } from './types'
 
 /**
@@ -47,7 +47,7 @@ export function reimbursableCsv(
   const lines = [REIMBURSABLE_CSV_HEADER.join(',')]
   for (const t of rows) {
     const account = byId.get(t.accountId)
-    const own = account?.excludedFromBudget ?? false
+    const own = !isRepaidToFunding(account)
     const day = reimbursedOn?.[t.date.slice(0, 7)]
     // Same rule as Settle up: only family-paid CAD advances are reimbursed by transfer.
     const reimbursement =
@@ -64,7 +64,7 @@ export function reimbursableCsv(
         // Plain numbers, never through cell(): a refund's minus sign must stay a number.
         advanced.toFixed(2),
         t.currency,
-        own ? 'Own account (not owed)' : 'Family account (owed back)',
+        own ? 'Other account (not owed)' : 'Funding account or main card (owed back)',
         reimbursement,
         t.notes,
         t.originalStatement,

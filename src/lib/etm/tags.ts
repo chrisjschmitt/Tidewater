@@ -1,4 +1,4 @@
-import type { Transaction } from './types'
+import type { Account, Transaction } from './types'
 import { DEFAULT_CONFIG } from './config'
 
 export const NO_BUCKET = 'No bucket'
@@ -83,3 +83,13 @@ export function reimbursableChip(transaction: Transaction, parent: string): stri
   const label = bucketLabel(bucketOf(transaction, parent))
   return label === NO_BUCKET ? parent : label
 }
+
+/**
+ * Whether an advance paid from this account is reimbursed. Only money that left
+ * the funding account (Seniors chequing) is paid back to it, and a main card
+ * (the Aeroplan Visa) counts as that money, since the funding account pays the
+ * card in full. An advance paid straight from any other account — Capital, an
+ * own card — is already paid and owed to nobody.
+ */
+export const isRepaidToFunding = (account: Pick<Account, 'funding' | 'mainCard' | 'excludedFromBudget'> | undefined): boolean =>
+  Boolean(account && !account.excludedFromBudget && (account.funding || account.mainCard))

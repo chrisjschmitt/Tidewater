@@ -58,11 +58,11 @@ export default function ReimbursementsByAccount({
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
         <span>
-          Owed back to the family accounts <strong className="tabular-nums">{amountIn(groups.owed, 'CAD')}</strong>
+          Owed back to {groups.accounts.find((a) => !a.own)?.account.nickname ?? 'the funding account'} <strong className="tabular-nums">{amountIn(groups.owed, 'CAD')}</strong>
         </span>
         {groups.own !== 0 && (
           <span className="text-ink-500">
-            On your own accounts <span className="tabular-nums">{amountIn(groups.own, 'CAD')}</span> (settled there)
+            Paid from other accounts <span className="tabular-nums">{amountIn(groups.own, 'CAD')}</span> (not reimbursed)
           </span>
         )}
         <button type="button" className="btn-ghost ml-auto text-xs" onClick={exportCsv}>
@@ -76,7 +76,7 @@ export default function ReimbursementsByAccount({
             <span className="text-sm font-semibold text-ink-900">
               {group.account.nickname}
               {group.own ? (
-                <span className="ml-2 text-[11px] font-normal text-ink-400">own account — settled there</span>
+                <span className="ml-2 text-[11px] font-normal text-ink-400">paid from here — not reimbursed</span>
               ) : (
                 <span className="ml-2 text-[11px] font-normal text-ink-400">receives</span>
               )}

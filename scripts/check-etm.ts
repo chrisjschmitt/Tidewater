@@ -509,7 +509,8 @@ console.log('\n=== Settling up a month ===')
 {
   const acct = (id: string, kind: Account['kind'], excludedFromBudget: boolean) =>
     ({ id, nickname: id, kind, currency: 'CAD', monarchName: id, funding: false, mainCard: false, savingsDestination: false, excludedFromBudget }) as Account
-  const accts = [acct('Aeroplan', 'credit', false), acct('Costco', 'credit', false), acct('Own card', 'credit', true), acct('Own bank', 'chequing', true)]
+  // Cards the funding account pays in full: advances on them are reimbursed.
+  const accts = [{ ...acct('Aeroplan', 'credit', false), mainCard: true }, { ...acct('Costco', 'credit', false), mainCard: true }, acct('Own card', 'credit', true), acct('Own bank', 'chequing', true)]
   const row = (id: string, accountId: string, date: string, amount: number, tag: string) =>
     ({ id, accountId, date, amount, tags: [`Reimbursable: ${tag}`], merchant: id, originalStatement: id, notes: '', currency: 'CAD', monarchAccount: '', category: 'x', groupId: 'personal', internal: false, owner: '', reviewed: false, source: 'monarch', importBatchId: 'b' }) as Transaction
   const rows = [
@@ -539,10 +540,10 @@ console.log('\n=== Settling up a month ===')
   const lineFor = (start: string) => csvLines.find((l) => l.startsWith(start)) ?? ''
   check('the export lists every reimbursable row in the month, on all accounts and currencies', out.count === 7, String(out.count))
   check('the export leaves out untagged rows and other months', !out.csv.includes('plain') && !out.csv.includes('sept-'))
-  check('a covered family advance is marked covered', lineFor('2026-10-23').endsWith(',Covered 2026-10-27,,minds') && lineFor('2026-10-23').includes(',67.78,CAD,Family account (owed back),'))
+  check('a covered family advance is marked covered', lineFor('2026-10-23').endsWith(',Covered 2026-10-27,,minds') && lineFor('2026-10-23').includes(',67.78,CAD,Funding account or main card (owed back),'))
   check('a later one is still to reimburse', lineFor('2026-10-29').includes(',Still to reimburse,'))
-  check('own-account rows say so and carry no reimbursement state', lineFor('2026-10-07').includes(',72.88,CAD,Own account (not owed),,'))
-  check('USD rows are included with their currency', lineFor('2026-10-12').includes(',20.00,USD,Family account (owed back),,'))
+  check('own-account rows say so and carry no reimbursement state', lineFor('2026-10-07').includes(',72.88,CAD,Other account (not owed),,'))
+  check('USD rows are included with their currency', lineFor('2026-10-12').includes(',20.00,USD,Funding account or main card (owed back),,'))
   check('a refund is negative, quotes and formulas are escaped', lineFor('2026-10-14').includes(",'=cmd,") && lineFor('2026-10-14').includes(',-5.25,') && lineFor('2026-10-14').includes('"said ""thanks"", ok"'))
 }
 
@@ -1388,7 +1389,7 @@ console.log('\n=== Weekly check-in ===')
 console.log('\n=== Month end ===')
 {
   const acct = (id: string, extra: Partial<Account> = {}) => ({ id, nickname: id, kind: 'credit', currency: 'CAD', monarchName: id, funding: false, ...extra }) as unknown as Account
-  const visa = acct('visa'), own = acct('own', { excludedFromBudget: true }), cheq = acct('cheq', { kind: 'chequing' } as Partial<Account>)
+  const visa = acct('visa', { mainCard: true }), own = acct('own', { excludedFromBudget: true }), cheq = acct('cheq', { kind: 'chequing' } as Partial<Account>)
   const r = (id: string, accountId: string, date: string, amount: number, tags: string[], extra: Partial<Transaction> = {}) =>
     ({ id, accountId, date, amount, tags, merchant: id, category: 'X', internal: false, currency: 'CAD', source: 'td', ...extra }) as unknown as Transaction
   const rows = [
@@ -1432,6 +1433,16 @@ console.log('\n=== Month end ===')
   const chris = funded.accounts[0]!.buckets.find((b) => b.bucket === 'Chris Personal')
   check('Chris owes Seniors chequing $40 for the cheque plus $7.18 on the Visa', chris?.total === 47.18 && chris.payers.map((p) => `${p.account.id}=${p.amount}`).join(',') === 'seniors=40,visa=7.18', JSON.stringify(chris?.payers.map((p) => [p.account.id, p.amount])))
   check('the family total owed is unchanged by the regrouping', funded.owed === 59.18 && funded.own === 30, `${funded.owed} ${funded.own}`)
+  const capital = acct('capital', { kind: 'savings' } as Partial<Account>)
+  const moving = reimbursementsByAccount(
+    [r('move', 'capital', '2026-11-12', -791, ['Reimbursable: Moving'])],
+    [seniors, visa, capital],
+    '2026-11',
+    'Reimbursable',
+  )
+  check('an advance paid straight from Capital is not owed back', moving.owed === 0 && moving.own === 791 && moving.accounts[0]?.account.id === 'capital' && moving.accounts[0].own, `${moving.owed} ${moving.own}`)
+  const capitalSettle = settleUp([r('move', 'capital', '2026-11-12', -791, ['Reimbursable: Moving'])], [seniors, visa, capital], '2026-11', { '2026-11': '2026-12-02' }, 'Reimbursable')
+  check('…nor counted in Settle up or a late reimbursement', capitalSettle.owedByAccount.length === 0 && capitalSettle.coveredByAccount.length === 0)
 
   const snap = { date: '2026-11-04', accounts: [{ accountId: 'visa', charges: [{ date: '2026-10-31', amount: -25 }, { date: '2026-11-02', amount: -94.12 }] }] }
   check('pending at month end: only charges dated in the month', pendingAtMonthEnd(snap, '2026-10').get('visa') === 25)

@@ -1,11 +1,12 @@
-import { bucketLabel, bucketOf, isReimbursable } from './tags'
+import { bucketLabel, bucketOf, isRepaidToFunding, isReimbursable } from './tags'
 import type { Account, Transaction } from './types'
 
 /**
  * Settling up a month's reimbursable advances: who is owed what, by the
  * account that paid, and what was charged to the holder's own accounts.
  *
- * - Paid from an account that counts in the family budget → owed back to it.
+ * - Paid from the funding account or a main card (which the funding account
+ *   pays in full) → owed back.
  * - Paid from an account kept out of the family budget (a personal card or
  *   account) → nobody is owed it: a card's share is what to pay on that card,
  *   a bank account's share is already paid.
@@ -55,7 +56,8 @@ export function settleUp(
   reimbursableTag: string,
 ): SettleUp {
   const byId = new Map(accounts.map((a) => [a.id, a]))
-  const excluded = new Set(accounts.filter((a) => a.excludedFromBudget).map((a) => a.id))
+  // Paid from any other account (Capital, an own card): already paid, owed to nobody.
+  const excluded = new Set(accounts.filter((a) => !isRepaidToFunding(a)).map((a) => a.id))
   const day = reimbursedOn?.[month]
   const previous = previousMonth(month)
   const previousDay = reimbursedOn?.[previous]
