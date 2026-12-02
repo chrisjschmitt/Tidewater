@@ -141,6 +141,20 @@ export default function TransactionsPanel({
     }
     return { running, total: sum }
   }, [counted, reimbursableTag, accounts])
+  // Every row shown, reimbursable or not: what a card's bill is built from,
+  // charges adding and refunds taking off, newest first like the budget figure.
+  const allRunning = useMemo(() => {
+    const running = new Map<string, number>()
+    let sum = 0
+    for (const t of [...counted].reverse()) {
+      if (t.currency !== 'CAD') continue
+      sum = Math.round((sum - t.amount) * 100) / 100
+      running.set(t.id, sum)
+    }
+    return { running, total: sum }
+  }, [counted])
+  const [runningKind, setRunningKind] = useState<'budget' | 'all'>('budget')
+  const runningShown = runningKind === 'all' ? allRunning : budgetRunning
 
   const totals = useMemo(() => {
     const inbound = sumOf(counted.filter((t) => t.amount > 0))
@@ -180,7 +194,8 @@ export default function TransactionsPanel({
         <p className="mt-2 text-xs text-ink-400">
           Money out adds up every row shown, reimbursable ones included. Budget spend counts only what the Budget tab
           counts: no transfers or card payments, nothing held as reimbursable, no income, no accounts kept out of the
-          budget. Its running figure is the last column below.
+          budget. The last column below adds up either one, row by row: pick “Every row so far” to tick off a card’s bill
+          item by item.
         </p>
       </section>
 
@@ -314,7 +329,18 @@ export default function TransactionsPanel({
                     <Th>Account</Th>
                     <Th>Whose</Th>
                     <Th right>Amount</Th>
-                    <Th right>Spend so far</Th>
+                    <th className="px-4 py-2.5 text-right font-medium">
+                      <select
+                        className="rounded-md bg-transparent text-right text-xs font-medium text-ink-500"
+                        value={runningKind}
+                        onChange={(e) => setRunningKind(e.target.value as 'budget' | 'all')}
+                        aria-label="What the running column adds up"
+                        title="Budget spend: what the Budget tab counts. Every row: all rows shown, reimbursable included."
+                      >
+                        <option value="budget">Budget spend so far</option>
+                        <option value="all">Every row so far</option>
+                      </select>
+                    </th>
                     <Th />
                   </tr>
                 </thead>
@@ -372,7 +398,7 @@ export default function TransactionsPanel({
                         {amountIn(t.amount, t.currency)}
                       </td>
                       <td className="whitespace-nowrap px-4 py-2.5 text-right tabular-nums text-xs text-ink-400">
-                        {budgetRunning.running.has(t.id) ? amountIn(budgetRunning.running.get(t.id)!, 'CAD') : '—'}
+                        {runningShown.running.has(t.id) ? amountIn(runningShown.running.get(t.id)!, 'CAD') : '—'}
                       </td>
                       <td className="whitespace-nowrap px-2 py-2.5 text-right">
                         {onEdit && (t.source === 'td' || t.source === 'manual') && (

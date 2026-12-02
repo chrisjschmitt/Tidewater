@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.14.29 — 2026-12-02
+
+### Transactions
+- **The running column can add up every row.** Its heading is now a choice: *Budget spend so far* (as before) or *Every row so far* — all rows shown, reimbursable ones included, charges adding and refunds taking off. Filter to a card and a month and tick off its bill item by item; the top row's figure matches Money out less Money in.
+
 ## 0.14.28 — 2026-12-02
 
 ### Transactions
