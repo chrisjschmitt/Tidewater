@@ -202,7 +202,7 @@ export default function WorkflowPanel({
           {
             key: 'reimbursements',
             title: 'Reimbursements',
-            hint: 'By the account that paid, then by bucket. Check each bucket is theirs to reimburse; fix any row with Edit.',
+            hint: 'By the account the money goes back to (family advances, Visa included, go back to the funding account), then by who owes it. Check each bucket is theirs to reimburse; fix any row with Edit.',
             state: steps.reimbursements,
             ...(groups.count > 0 ? { detail: `${checked.length} of ${groups.accounts.reduce((n, a) => n + a.buckets.length, 0)} checked` } : {}),
             body: (

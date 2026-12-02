@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.14.25 — 2026-12-02
+
+### Month end
+- **Reimbursements are grouped by the account the money goes back to**, then by who owes it. Advances on any family account, the Aeroplan Visa included, go back to the funding account (Seniors chequing), which pays the Visa in full; own accounts keep theirs. Each bucket shows what each account paid, e.g. "$40.00 paid from Seniors chequing + $7.18 paid from TD Aeroplan Visa". Buckets ticked as checked before this change need ticking again.
+
 ## 0.14.24 — 2026-11-30
 
 ### Month end

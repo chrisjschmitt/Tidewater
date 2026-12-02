@@ -9,8 +9,10 @@ import type { Account, Transaction } from '../../lib/etm/types'
 
 /**
  * Month end → Reimbursements, laid out like the reimbursements sheet: each
- * paying account, then each bucket on it with its rows and sum. Tick a bucket
- * once it has been checked; fix a row with Edit and the sums follow at once.
+ * account the money goes back to (Seniors chequing first), then each bucket
+ * that owes it, with what each paying account advanced, its rows and sum.
+ * Tick a bucket once it has been checked; fix a row with Edit and the sums
+ * follow at once.
  */
 export default function ReimbursementsByAccount({
   month,
@@ -73,7 +75,11 @@ export default function ReimbursementsByAccount({
           <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-sand-200/70 px-4 py-2.5">
             <span className="text-sm font-semibold text-ink-900">
               {group.account.nickname}
-              {group.own && <span className="ml-2 text-[11px] font-normal text-ink-400">own account — not owed back</span>}
+              {group.own ? (
+                <span className="ml-2 text-[11px] font-normal text-ink-400">own account — settled there</span>
+              ) : (
+                <span className="ml-2 text-[11px] font-normal text-ink-400">receives</span>
+              )}
             </span>
             <span className="text-sm font-semibold tabular-nums text-ink-900">{amountIn(group.total, group.currency)}</span>
           </div>
@@ -96,6 +102,11 @@ export default function ReimbursementsByAccount({
                         {bucket.name}
                         {bucket.owedBy && <span className="text-ink-400"> · owed by {bucket.owedBy}</span>}
                       </span>
+                      {bucket.payers.some((p) => p.account.id !== group.account.id) && (
+                        <span className="block text-xs text-ink-500">
+                          {bucket.payers.map((p) => `${amountIn(p.amount, group.currency)} paid from ${p.account.nickname}`).join(' + ')}
+                        </span>
+                      )}
                       <span className="block text-[11px] text-ink-400">
                         {bucket.rows.length} {bucket.rows.length === 1 ? 'transaction' : 'transactions'} {isOpen ? '▾' : '▸'}
                       </span>

@@ -4,9 +4,16 @@ import type { Account, Currency, Transaction } from './types'
 
 /**
  * Month end, the way it is done by hand in the reimbursements sheet: every
- * reimbursable row of the month, grouped by the account that paid it, then by
- * bucket, each with its sum — so each bucket can be checked ("no one wants to
- * reimburse anything they're not responsible for") before it is settled.
+ * reimbursable row of the month, grouped by the account the money goes back
+ * to, then by bucket (who owes it), each with its sum — so each bucket can be
+ * checked ("no one wants to reimburse anything they're not responsible for")
+ * before it is settled.
+ *
+ * Money for an advance on any family account goes back to the funding account
+ * (Seniors chequing), which pays the cards: a Visa advance is repaid there so
+ * the Visa bill can be paid in full. An advance on an own account (kept out of
+ * the budget) is settled on that account. A family account in another
+ * currency keeps its own money.
  */
 
 export interface BucketGroup {
@@ -17,9 +24,12 @@ export interface BucketGroup {
   /** What was advanced: purchases positive, refunds negative. */
   total: number
   rows: Transaction[]
+  /** The accounts that paid it, with what each paid, in account order. */
+  payers: Array<{ account: Account; amount: number }>
 }
 
 export interface AccountGroup {
+  /** The account the money goes back to. */
   account: Account
   /** Kept out of the family budget: settled on its own statement, not owed back. */
   own: boolean
@@ -53,17 +63,34 @@ export function reimbursementsByAccount(
   const out: AccountGroup[] = []
   let owed = 0
   let own = 0
-  // Accounts in the order they are kept; any unknown account last.
-  const order = new Map(accounts.map((a, i) => [a.id, i]))
+  // The funding account first, then accounts in the order they are kept; any unknown account last.
+  const order = new Map(accounts.map((a, i) => [a.id, a.funding ? -1 : i]))
+  const byId = new Map(accounts.map((a) => [a.id, a]))
+  const receiverOf = (payer: Account): Account => {
+    if (payer.excludedFromBudget) return payer
+    return accounts.find((a) => a.funding && a.currency === payer.currency) ?? payer
+  }
   const byAccount = new Map<string, Transaction[]>()
-  for (const t of rows) byAccount.set(t.accountId, [...(byAccount.get(t.accountId) ?? []), t])
+  for (const t of rows) {
+    const payer = byId.get(t.accountId)
+    if (!payer) continue
+    const receiver = receiverOf(payer).id
+    byAccount.set(receiver, [...(byAccount.get(receiver) ?? []), t])
+  }
   for (const [accountId, list] of [...byAccount].sort((a, z) => (order.get(a[0]) ?? 999) - (order.get(z[0]) ?? 999))) {
-    const account = accounts.find((a) => a.id === accountId)
+    const account = byId.get(accountId)
     if (!account) continue
     const buckets = new Map<string, Transaction[]>()
     for (const t of list) {
       const bucket = bucketLabel(bucketOf(t, reimbursableTag))
       buckets.set(bucket, [...(buckets.get(bucket) ?? []), t])
+    }
+    const payersOf = (items: Transaction[]) => {
+      const sums = new Map<string, number>()
+      for (const t of items) sums.set(t.accountId, cents((sums.get(t.accountId) ?? 0) - t.amount))
+      return [...sums]
+        .map(([id, amount]) => ({ account: byId.get(id)!, amount }))
+        .sort((a, z) => (order.get(a.account.id) ?? 999) - (order.get(z.account.id) ?? 999))
     }
     const groups: BucketGroup[] = [...buckets]
       .map(([bucket, items]) => ({
@@ -72,6 +99,7 @@ export function reimbursementsByAccount(
         owedBy: owedByOf(bucket),
         total: cents(items.reduce((s, t) => s - t.amount, 0)),
         rows: items.sort((a, z) => a.date.localeCompare(z.date) || a.merchant.localeCompare(z.merchant)),
+        payers: payersOf(items),
       }))
       .sort((a, z) => a.name.localeCompare(z.name))
     const total = cents(groups.reduce((s, g) => s + g.total, 0))

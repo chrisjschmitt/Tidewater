@@ -1413,6 +1413,26 @@ console.log('\n=== Month end ===')
   const settled = monthEndSteps({ ...base, checked: keys, reimbursedOn: '2026-10-27', closed: true, transferRecorded: true })
   check('every bucket checked, reimbursed, closed, transfer recorded → nothing needs you', settled.needCount === 0, JSON.stringify(settled))
   check('no reimbursable rows → not needed', monthEndSteps({ ...base, reimbursements: { accounts: [], owed: 0, own: 0, count: 0 } }).reimbursements === 'notNeeded')
+  // With a funding account: family advances, Visa included, go back to it; own accounts keep theirs.
+  const seniors = acct('seniors', { kind: 'chequing', funding: true } as Partial<Account>)
+  const usdCard = acct('usd', { currency: 'USD' } as Partial<Account>)
+  const funded = reimbursementsByAccount(
+    [
+      r('cheque', 'seniors', '2026-10-04', -40, ['Reimbursable: Chris Personal']),
+      r('visa-chris', 'visa', '2026-10-08', -7.18, ['Reimbursable: Chris Personal']),
+      r('visa-vicki', 'visa', '2026-10-09', -12, ['Reimbursable: Vicki Business']),
+      r('own-card', 'own', '2026-10-05', -30, ['Reimbursable: Chris Business']),
+      { ...r('usd-row', 'usd', '2026-10-06', -9, ['Reimbursable: Chris Personal']), currency: 'USD' } as Transaction,
+    ],
+    [visa, own, usdCard, seniors],
+    '2026-10',
+    'Reimbursable',
+  )
+  check('grouped by the account the money goes back to, the funding account first', funded.accounts.map((a) => a.account.id).join(',') === 'seniors,own,usd', funded.accounts.map((a) => a.account.id).join(','))
+  const chris = funded.accounts[0]!.buckets.find((b) => b.bucket === 'Chris Personal')
+  check('Chris owes Seniors chequing $40 for the cheque plus $7.18 on the Visa', chris?.total === 47.18 && chris.payers.map((p) => `${p.account.id}=${p.amount}`).join(',') === 'seniors=40,visa=7.18', JSON.stringify(chris?.payers.map((p) => [p.account.id, p.amount])))
+  check('the family total owed is unchanged by the regrouping', funded.owed === 59.18 && funded.own === 30, `${funded.owed} ${funded.own}`)
+
   const snap = { date: '2026-11-04', accounts: [{ accountId: 'visa', charges: [{ date: '2026-10-31', amount: -25 }, { date: '2026-11-02', amount: -94.12 }] }] }
   check('pending at month end: only charges dated in the month', pendingAtMonthEnd(snap, '2026-10').get('visa') === 25)
   check('a reading taken long after the month end is not used', pendingAtMonthEnd({ ...snap, date: '2026-11-20' }, '2026-10').size === 0)
