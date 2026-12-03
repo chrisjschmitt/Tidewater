@@ -5,7 +5,7 @@ import { settleRow } from '../../lib/etm/review'
 import { amountIn } from '../../lib/etm/format'
 import { monthName } from '../../lib/etm/period'
 import { needsLook } from '../../lib/etm/routine'
-import { scaledLines } from '../../lib/etm/pendingEdits'
+import { editFromSettled, scaledLines } from '../../lib/etm/pendingEdits'
 import type { UserRule } from '../../lib/etm/rules/types'
 import type { SplitLine, Transaction } from '../../lib/etm/types'
 
@@ -35,7 +35,12 @@ const outcomeKey = (lines: Array<{ category: string; tags: string[] }>) =>
   lines.map((line) => `${line.category}|${[...line.tags].sort().join(',')}`).sort().join('+')
 
 export default function ReviewPanel({ data }: { data: EtmData }) {
-  const td = useMemo(() => data.allRows.filter((row) => row.source === 'td' && !row.duplicateOf), [data.allRows])
+  // Pending card charges are listed too: they are filed by the rules like any TD row, and an unfiled one
+  // would otherwise only surface once it posts. Filing one saves a pending edit, carried onto the posted row.
+  const td = useMemo(
+    () => [...data.allRows.filter((row) => row.source === 'td' && !row.duplicateOf), ...data.pendingCharges],
+    [data.allRows, data.pendingCharges],
+  )
   const months = useMemo(() => [...new Set(td.map((row) => row.date.slice(0, 7)))].sort().reverse(), [td])
   const [month, setMonth] = useState<string>('')
   const [show, setShow] = useState<Show>('needs')
@@ -72,15 +77,23 @@ export default function ReviewPanel({ data }: { data: EtmData }) {
   const save = async (rows: Transaction[], rule?: UserRule) => {
     setBusy(true)
     try {
-      if (rule) {
+      // Rules and pending edits both live in the settings: one save, so neither overwrites the other.
+      const savedAt = new Date().toISOString()
+      const edits = rows.filter((r) => r.pending).map((r) => editFromSettled(r, savedAt))
+      if (rule || edits.length > 0) {
         const settings = data.rules.settings
-        const sameScope = (r: UserRule) => r.key === rule.key && !r.accountId && r.amount === rule.amount
+        const sameScope = (r: UserRule) => !!rule && r.key === rule.key && !r.accountId && r.amount === rule.amount
+        const keys = new Set(edits.map((e) => e.key))
         await data.saveSettings({
           ...data.config,
-          rules: { ...settings, userRules: [...settings.userRules.filter((r) => !sameScope(r)), rule] },
+          ...(rule ? { rules: { ...settings, userRules: [...settings.userRules.filter((r) => !sameScope(r)), rule] } } : {}),
+          ...(edits.length > 0
+            ? { pendingEdits: [...(data.config.pendingEdits ?? []).filter((e) => !keys.has(e.key)), ...edits] }
+            : {}),
         })
       }
-      await data.saveRows(rows)
+      const stored = rows.filter((r) => !r.pending)
+      if (stored.length > 0) await data.saveRows(stored)
     } finally {
       setBusy(false)
     }
@@ -243,6 +256,14 @@ export default function ReviewPanel({ data }: { data: EtmData }) {
                 )}
                 {row.tags.length > 0 && <span className="text-xs text-ink-400">{row.tags.join(', ')}</span>}
                 {row.notes && <span className="text-xs italic text-ink-500">{row.notes}</span>}
+                {row.pending && (
+                  <span
+                    className="rounded-full bg-sand-200 px-2 py-0.5 text-[10px] uppercase tracking-wider text-ink-500"
+                    title="Still pending at TD. Filing it now is carried onto the posted row when it arrives."
+                  >
+                    Pending
+                  </span>
+                )}
                 {row.reviewed && <span className="rounded-full bg-tide-50 px-2 py-0.5 text-[10px] uppercase tracking-wider text-tide-700">Confirmed</span>}
                 {!row.reviewed && row.prediction?.layer && row.category !== 'Uncategorized' && (
                   <span className="text-[10px] uppercase tracking-wider text-ink-400" title="Which rule filed it">

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.14.30 — 2026-12-03
+
+### Weekly check-in
+- **Pending card charges are in "Need a look".** A charge still pending at TD that the rules couldn't file (e.g. a new merchant) showed in Transactions as Uncategorized but never in the File transactions step, or its count. It now does, marked *Pending*. Filing it works as in Transactions: it counts at once and is carried onto the posted row when it arrives.
+
 ## 0.14.29 — 2026-12-02
 
 ### Transactions

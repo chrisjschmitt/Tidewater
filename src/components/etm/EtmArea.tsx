@@ -179,13 +179,13 @@ export default function EtmArea({
         ...(weeklyDone ? { lastDone: weeklyDone } : {}),
         batches: data.batches,
         ...(data.config.pending ? { pendingDate: data.config.pending.date } : {}),
-        tdRows: data.allRows.filter((row) => row.source === 'td' && !row.duplicateOf),
+        tdRows: [...data.allRows.filter((row) => row.source === 'td' && !row.duplicateOf), ...data.pendingCharges],
         duplicates: duplicateCount,
         pendingEditsToSee: data.pendingEditOutcomes.filter((o) => o.kind === 'suggest' || o.kind === 'gone').length,
         ...(safeguards.lastBackup ? { lastBackup: safeguards.lastBackup } : {}),
         ...(freshness?.changedAt ? { changedAt: freshness.changedAt } : {}),
       }),
-    [weeklyDone, data.batches, data.config.pending, data.allRows, data.pendingEditOutcomes, duplicateCount, safeguards.lastBackup, freshness?.changedAt],
+    [weeklyDone, data.batches, data.config.pending, data.allRows, data.pendingCharges, data.pendingEditOutcomes, duplicateCount, safeguards.lastBackup, freshness?.changedAt],
   )
 
   // The travel goal (chosen on Overview, or named with vacation/travel), for the month-end transfer.
