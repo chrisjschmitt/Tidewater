@@ -954,6 +954,33 @@ const unanchored = reconcile(recRows, recAccounts, [balance('acct-everyday', '20
 check('an account with no closing balance is named, not ignored', unanchored.notAnchored.join(',') === 'Everyday,Aeroplan', unanchored.notAnchored.join(','))
 check('and does not block the month from closing', unanchored.balanced)
 
+// A charge deferred with "Counts in" (0.14.32): TD's balance holds it in the
+// month it was made, so the reconciliation goes by the bank's date.
+const deferredRows: Transaction[] = [
+  ...recRows,
+  // As the ledger shows it: budget date Jan 1, bank date Dec 15.
+  { ...tx('r5', '2026-01-01', 'acct-aeroplan', -100), bankDate: '2025-12-15' },
+  // Split in two parts, deferred too: one row, not two.
+  { ...tx('r6#1', '2026-01-01', 'acct-aeroplan', -30), bankDate: '2025-12-20' },
+  { ...tx('r6#2', '2026-01-01', 'acct-aeroplan', -20), bankDate: '2025-12-20' },
+]
+const deferredBalances: BalanceSnapshot[] = [
+  ...recBalances.filter((b) => b.accountId !== 'acct-aeroplan' || b.date !== '2025-12-31'),
+  balance('acct-aeroplan', '2025-12-31', 800),
+  balance('acct-aeroplan', '2026-01-31', 800),
+]
+const deferredDec = reconcile(deferredRows, recAccounts, deferredBalances, '2025-12', 5)
+check('a deferred charge still reconciles in the month TD posted it', deferredDec.balanced, `${round(deferredDec.residual.CAD)}`)
+const later = byAccount(deferredDec, 'acct-aeroplan').countedLater
+check(
+  'and is named as counted later, split parts as one row',
+  later?.count === 2 && round(later.sum) === -150 && later.month === '2026-01',
+  JSON.stringify(later),
+)
+const deferredJan = reconcile(deferredRows, recAccounts, deferredBalances, '2026-01', 5)
+check('the month it counts in does not reconcile it a second time', deferredJan.balanced && byAccount(deferredJan, 'acct-aeroplan').count === 0)
+check('an account with nothing deferred has no counted-later line', !byAccount(deferredDec, 'acct-everyday').countedLater)
+
 console.log('\n=== Typical-month spend kept at close ===')
 
 const closePlan: Budget = {

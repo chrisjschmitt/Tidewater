@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.14.32 — 2026-12-17
+
+### Month end
+- **Closing balances reconcile by the bank's date.** A charge deferred with *Counts in* (say to the 1st of next month) is still on TD's statement for the month it was made, so the reconciliation now places it there, and the Visa agrees with TD. Under each account it says how many rows count in a later month, and their total. Spending, Budget and the forecast still go by *Counts in*. The same goes for rows moved by an early *Closed on* date.
+
 ## 0.14.31 — 2026-12-17
 
 ### Weekly check-in

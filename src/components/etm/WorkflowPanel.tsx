@@ -908,6 +908,13 @@ function Reconcile({
                   {entry.count} row{entry.count === 1 ? '' : 's'} ·{' '}
                   {entry.opening?.date} → {entry.closing?.date}
                 </span>
+                {entry.countedLater && (
+                  <span className="block text-[11px] text-ink-500">
+                    Includes {entry.countedLater.count} row{entry.countedLater.count === 1 ? '' : 's'} counted in{' '}
+                    {monthName(entry.countedLater.month)}: {fmt(-entry.countedLater.sum, entry.currency)} — on TD’s
+                    statement this month, in the budget next.
+                  </span>
+                )}
                 {!entry.withinTolerance && entry.closing && (
                   <TooEarlyNote account={entry} snapshot={entry.closing} month={reconciliation.month} />
                 )}

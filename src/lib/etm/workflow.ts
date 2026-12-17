@@ -324,6 +324,13 @@ export interface AccountReconciliation {
   /** Both anchors present, so a comparison was possible at all. */
   anchored: boolean
   count: number
+  /**
+   * Rows TD dated in this month that count in the budget of a later one —
+   * "Counts in" moved them, or the month was closed early. They are in the
+   * flow above (the balance holds them); shown so the difference from the
+   * month's spending is named. Sum as the rows have it (charges negative).
+   */
+  countedLater?: { count: number; sum: number; month: string }
 }
 
 export interface Reconciliation {
@@ -349,6 +356,11 @@ export interface Reconciliation {
  * on a card are entered as what is owed, so a month of spending makes that
  * number rise while the rows are negative; the balance change is negated to
  * put both in the same language before they are compared.
+ *
+ * Rows are placed by the bank's date, not the budget's (0.14.32): a balance
+ * moves when TD posts a charge, whatever month the charge is counted in. A
+ * charge deferred with "Counts in" is in this month's balances and flow, and
+ * listed as counted later; one deferred into this month is in last month's.
  */
 export function reconcile(
   transactions: Transaction[],
@@ -358,14 +370,24 @@ export function reconcile(
   tolerance: number,
 ): Reconciliation {
   const period = monthPeriod(month)
+  const bankDay = (t: Transaction) => t.bankDate ?? t.date
   const flows = new Map<string, { sum: number; count: number }>()
+  const later = new Map<string, { ids: Set<string>; sum: number; month: string }>()
 
   for (const transaction of transactions) {
-    if (!includes(period, transaction.date)) continue
+    if (!includes(period, bankDay(transaction))) continue
     const current = flows.get(transaction.accountId) ?? { sum: 0, count: 0 }
     current.sum += transaction.amount
     current.count++
     flows.set(transaction.accountId, current)
+    if (transaction.date.slice(0, 7) > month) {
+      const moved = later.get(transaction.accountId) ?? { ids: new Set<string>(), sum: 0, month: transaction.date.slice(0, 7) }
+      // A split row's parts share the row: counted once.
+      moved.ids.add(transaction.id.split('#')[0]!)
+      moved.sum += transaction.amount
+      if (transaction.date.slice(0, 7) < moved.month) moved.month = transaction.date.slice(0, 7)
+      later.set(transaction.accountId, moved)
+    }
   }
 
   const results: AccountReconciliation[] = []
@@ -389,6 +411,8 @@ export function reconcile(
       anchored: Boolean(opening && closing),
       withinTolerance: true,
     }
+    const moved = later.get(account.id)
+    if (moved) entry.countedLater = { count: moved.ids.size, sum: Math.round(moved.sum * 100) / 100, month: moved.month }
 
     if (opening && closing) {
       const change = closing.balance - opening.balance
@@ -408,7 +432,7 @@ export function reconcile(
     results.filter((r) => r.anchored && !r.withinTolerance).map((r) => r.accountId),
   )
   const unexplained = transactions
-    .filter((t) => includes(period, t.date) && off.has(t.accountId))
+    .filter((t) => includes(period, bankDay(t)) && off.has(t.accountId))
     .sort((a, z) => Math.abs(z.amount) - Math.abs(a.amount))
     .slice(0, 10)
 
