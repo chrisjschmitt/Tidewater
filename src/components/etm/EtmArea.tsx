@@ -480,7 +480,7 @@ export default function EtmArea({
                   {
                     key: 'read',
                     title: 'Download and read the TD statements',
-                    hint: 'Download from TD on the Mac, then read the folder: new transactions, pending card charges and, at month end, closing balances.',
+                    hint: 'Download from TD on the Mac, then read the folder: new transactions and pending card charges. Balances are shown, not recorded — Month end records them.',
                     state: weekly.read,
                     body: <TdStatementsCard data={data} />,
                   },

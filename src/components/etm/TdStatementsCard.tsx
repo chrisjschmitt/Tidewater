@@ -18,14 +18,15 @@ import { rulesCategorizer } from '../../lib/etm/rules/apply'
 /**
  * The TD statements, on the Import tab: start the downloader, follow it, and
  * read the combined file it writes. One read brings in the TD transactions and
- * records each account's closing balance for the chosen month — which Month
- * end then shows on its Closing balances step.
+ * pending charges. In Month end it also records each account's closing balance
+ * for the month being closed; in the weekly check-in the balances are only shown.
  */
 export default function TdStatementsCard({ data, fixedMonth }: { data: EtmData; fixedMonth?: string }) {
-  const [chosenMonth, setMonth] = useState(thisMonth)
-  // Month end reads the statements for the month it is closing.
-  const month = fixedMonth ?? chosenMonth
-  const months = useMemo(() => [thisMonth(), previousMonth(thisMonth())], [])
+  // Month end reads the statements for the month it is closing, and records
+  // its closing balances. The weekly read (no fixed month) brings in rows and
+  // pending charges only: its balances are shown, never recorded (0.14.31).
+  const month = fixedMonth ?? thisMonth()
+  const recordsBalances = Boolean(fixedMonth)
   const feedOptions = useMemo(
     () => ({
       existing: data.allRows,
@@ -36,7 +37,7 @@ export default function TdStatementsCard({ data, fixedMonth }: { data: EtmData; 
     }),
     [data],
   )
-  const folder = useStatementFolder(data.accounts, data.balances, month, data.recordBalance, feedOptions)
+  const folder = useStatementFolder(data.accounts, data.balances, month, data.recordBalance, feedOptions, recordsBalances)
   const download = useDownloadProgress(folder.handle, data.accounts)
   const [downloaderHere, setDownloaderHere] = useState(readDownloaderHere)
   const canDownload = downloaderAvailableHere()
@@ -61,20 +62,7 @@ export default function TdStatementsCard({ data, fixedMonth }: { data: EtmData; 
         {fixedMonth ? (
           <span className="text-xs text-ink-500">Closing balances for {monthName(fixedMonth)}</span>
         ) : (
-        <label className="flex items-center gap-2 text-xs text-ink-500">
-          Record closing balances for
-          <select
-            value={month}
-            onChange={(event) => setMonth(event.target.value)}
-            className="rounded-lg border border-sand-200 bg-white px-2 py-1 text-xs"
-          >
-            {months.map((m) => (
-              <option key={m} value={m}>
-                {monthName(m)}
-              </option>
-            ))}
-          </select>
-        </label>
+          <span className="text-xs text-ink-500">Balances are shown here; Month end records them</span>
         )}
       </div>
       {data.config.pending && (
@@ -181,6 +169,7 @@ export default function TdStatementsCard({ data, fixedMonth }: { data: EtmData; 
             review={folder.review}
             busy={folder.busy}
             month={month}
+            recordsBalances={recordsBalances}
             onToggle={folder.toggleRow}
             onToggleFeed={folder.toggleFeed}
             onConfirm={() => void folder.confirm()}
@@ -198,10 +187,6 @@ function thisMonth(): string {
   const now = new Date()
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}`
 }
-function previousMonth(month: string): string {
-  const [y, m] = month.split('-').map(Number)
-  return m === 1 ? `${y! - 1}-12` : `${y}-${pad(m! - 1)}`
-}
 
 /**
  * Every account the step asks about, with what its statement says. Rows that
@@ -212,6 +197,7 @@ function StatementFolderReviewTable({
   review,
   busy,
   month,
+  recordsBalances,
   onToggle,
   onToggleFeed,
   onConfirm,
@@ -220,13 +206,14 @@ function StatementFolderReviewTable({
   review: StatementFolderReview
   busy: boolean
   month: string
+  recordsBalances: boolean
   onToggle: (accountId: string) => void
   onToggleFeed: () => void
   onConfirm: () => void
   onCancel: () => void
 }) {
   const readable = review.rows.filter(isReadable)
-  const chosen = readable.filter((row) => review.checked.has(row.account.id)).length
+  const chosen = recordsBalances ? readable.filter((row) => review.checked.has(row.account.id)).length : 0
   const feed = review.feed
   const feedNew = feed?.plan.added.length ?? 0
   const bringing = Boolean(feed?.include && feedNew > 0)
@@ -245,18 +232,20 @@ function StatementFolderReviewTable({
               key={row.account.id}
               className="flex items-start gap-3 rounded-xl px-2 py-1.5 hover:bg-sand-100"
             >
-              <input
-                type="checkbox"
-                className="mt-1"
-                disabled={!ready}
-                checked={ready && review.checked.has(row.account.id)}
-                onChange={() => onToggle(row.account.id)}
-              />
+              {recordsBalances && (
+                <input
+                  type="checkbox"
+                  className="mt-1"
+                  disabled={!ready}
+                  checked={ready && review.checked.has(row.account.id)}
+                  onChange={() => onToggle(row.account.id)}
+                />
+              )}
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-medium text-ink-900">
                   {row.account.nickname}
                   {row.account.kind === 'credit' && <Tag>Owed</Tag>}
-                  {row.outsideMonth && (
+                  {recordsBalances && row.outsideMonth && (
                     <Tag tone="warn">Outside {monthName(month).split(' ')[0]}</Tag>
                   )}
                   {row.carriedFrom && <Tag>Carried forward</Tag>}

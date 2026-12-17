@@ -97,6 +97,8 @@ export function useStatementFolder(
   month: string,
   onRecord: (snapshot: BalanceSnapshot) => Promise<void>,
   feedOptions?: FeedOptions,
+  /** False for the weekly read: balances are shown, never recorded. */
+  recordBalances = true,
 ): StatementFolderState {
   const [handle, setHandle] = useState<StatementFolderHandle | undefined>()
   const [busy, setBusy] = useState(false)
@@ -210,14 +212,14 @@ export function useStatementFolder(
         // they start unticked, so a weekly read doesn't record mid-month
         // figures as the month's closing balances.
         checked: new Set(
-          month < new Date().toISOString().slice(0, 7) ? rows.filter(isReadable).map((row) => row.account.id) : [],
+          recordBalances && month < new Date().toISOString().slice(0, 7) ? rows.filter(isReadable).map((row) => row.account.id) : [],
         ),
         ...(feed ? { feed } : {}),
         ...(pending ? { pending } : {}),
       })
       return match.byAccount.size + (feed?.plan.rowsRead ?? 0) + (pending?.accounts.length ?? 0)
     },
-    [accounts, balances, month, feedOptions],
+    [accounts, balances, month, feedOptions, recordBalances],
   )
 
   // A different month asked for while a review is open: the same files,
@@ -326,7 +328,7 @@ export function useStatementFolder(
       }
       if (review.pending && feedOptions?.onPending) await feedOptions.onPending(review.pending)
       for (const row of review.rows) {
-        if (!review.checked.has(row.account.id)) continue
+        if (!recordBalances || !review.checked.has(row.account.id)) continue
         // Reuse the id of any balance already recorded for this month, so a
         // second read corrects the figure rather than sitting beside it.
         const existing = closingFor(balances, row.account.id, month)
@@ -337,7 +339,7 @@ export function useStatementFolder(
     } finally {
       setBusy(false)
     }
-  }, [balances, feedOptions, month, onRecord, review])
+  }, [balances, feedOptions, month, onRecord, review, recordBalances])
 
   const dismiss = useCallback(() => {
     setReview(null)

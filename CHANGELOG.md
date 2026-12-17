@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.14.31 — 2026-12-17
+
+### Weekly check-in
+- **No balance ticks in the weekly read.** Reading the TD folder brings in the new transactions and pending charges with one button; each account's balance is still shown, but nothing is recorded and there is nothing to tick. Closing balances are recorded in Month end, step 4, as before (all ticked for you there). The weekly "Record closing balances for" month choice is gone with it.
+
 ## 0.14.30 — 2026-12-03
 
 ### Weekly check-in
